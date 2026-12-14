@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>photo to ASCII art</title>
+<style>
+  :root {
+    --bg1: #0b2c18;
+    --bg2: #020a05;
+    --panel: rgba(255,255,255,.05);
+    --line: rgba(255,255,255,.14);
+    --text: #e9f6ec;
+    --muted: #8fb89c;
+    --accent: #ff5a8a;
+    --ok: #6fe59a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(ellipse at 50% 0%, var(--bg1) 0%, var(--bg2) 75%) fixed;
+    color: var(--text);
+    font-family: Georgia, "Times New Roman", serif;
+    padding: 20px 14px 48px;
+  }
+  header { max-width: 1200px; margin: 0 auto 18px; }
+  h1 { font-weight: normal; font-size: clamp(22px, 4vw, 32px); margin: 6px 0 4px; letter-spacing: .02em; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  header a { color: var(--accent); }
+  .layout {
+    max-width: 1200px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr; gap: 16px;
+  }
+  @media (min-width: 860px) { .layout { grid-template-columns: 310px 1fr; align-items: start; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  #drop {
+    border: 1.5px dashed var(--line); border-radius: 12px;
+    padding: 18px 12px; text-align: center; cursor: pointer;
+    color: var(--muted); font-size: 14px; transition: border-color .2s, background .2s;
+  }
+  #drop.over, #drop:hover { border-color: var(--accent); background: rgba(255,90,138,.07); }
+  #drop:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #thumb { display: none; max-width: 100%; max-height: 120px; margin: 10px auto 0; border-radius: 8px; }
+  .ctl { margin-top: 14px; }
+  .ctl label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
+  .ctl label span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select {
+    width: 100%; background: #0d1f14; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 14px;
+  }
+  .checks { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; }
+  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .checks input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  button {
+    background: transparent; color: var(--accent); border: 1.5px solid var(--accent);
+    border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 14px; cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  button:hover:not(:disabled) { background: var(--accent); color: #1b0a10; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #status { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 1.3em; }
+  #status.ok { color: var(--ok); }
+  #status.err { color: #ff8a8a; }
+  #out-wrap {
+    background: #020805; border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px; overflow-x: auto; min-height: 260px;
+    display: flex; justify-content: center; align-items: flex-start;
+  }
+  pre#out {
+    margin: 0; font-family: "Courier New", Courier, monospace; font-weight: bold;
+    line-height: 1; white-space: pre; color: #7dff9f; user-select: text;
+  }
+  .empty { color: var(--muted); font-size: 14px; align-self: center; text-align: center; padding: 40px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Photo to ASCII Art</h1>
+</header>
+
+<div class="layout">
+  <section class="panel" aria-label="Settings">
+    <div id="drop" tabindex="0" role="button" aria-label="Select Photo">
+      Drop your photo here<br>or click to browse
+      <img id="thumb" alt="Selected Image">
+    </div>
+    <input id="file" type="file" accept="image/*" hidden>
+
+    <div class="ctl">
+      <label for="cols">Width (characters) <span id="v-cols">120</span></label>
+      <input id="cols" type="range" min="30" max="220" step="1" value="120">
+    </div>
+    <div class="ctl">
+      <label for="contrast">Contrast <span id="v-contrast">1.2</span></label>
+      <input id="contrast" type="range" min="0.5" max="2.5" step="0.1" value="1.2">
+    </div>
+    <div class="ctl">
+      <label for="brightness">Brightness <span id="v-brightness">1.0</span></label>
+      <input id="brightness" type="range" min="0.4" max="2.0" step="0.1" value="1.0">
+    </div>
+    <div class="ctl">
+      <label for="ramp">Character Set</label>
+      <select id="ramp">
+        <option value="classic">Simple  .:-=+*#%@</option>
+        <option value="detailed">Detailed  Нарийн (олон тэмдэгт)</option>
+        <option value="blocks">Blocks  ░▒▓█</option>
+        <option value="minimal">Minimal  .oO@</option>
+      </select>
+    </div>
+    <div class="checks">
+      <label><input id="color" type="checkbox" checked> Color</label>
+      <label><input id="invert" type="checkbox"> Invert</label>
+    </div>
+    <div class="btns">
+      <button id="copy" disabled>Copy</button>
+      <button id="dl-txt" disabled>.txt</button>
+      <button id="dl-html" disabled>.html</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">Python loading…</div>
+  </section>
+
+  <section id="out-wrap" aria-label="ASCII Result">
+    <div class="empty" id="empty">Drop your photo here to see the ASCII result.</div>
+    <pre id="out" hidden></pre>
+  </section>
+</div>
+
+<script type="text/python" id="py-code">
+import io, json, html
+from PIL import Image, ImageEnhance, ImageOps
+
+RAMPS = {
+    "classic":  " .:-=+*#%@",
+    "detailed": " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+    "blocks":   " \u2591\u2592\u2593\u2588",
+    "minimal":  " .oO@",
+}
+CHAR_ASPECT = 0.6   # monospace тэмдэгтийн өргөн / өндөр (line-height: 1)
+
+def _load(raw):
+    img = Image.open(io.BytesIO(raw))
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        bg = Image.new("RGBA", img.size, (0, 0, 0, 255))
+        bg.alpha_composite(img)
+        img = bg
+    return img.convert("RGB")
+
+def convert(data, cols, contrast, brightness, invert, ramp_name, color):
+    raw = bytes(data.to_py()) if hasattr(data, "to_py") else bytes(data)
+    cols = int(cols)
+    img = _load(raw)
+    w, h = img.size
+    rows = max(1, round(cols * h / w * CHAR_ASPECT))
+    img = img.resize((cols, rows), Image.LANCZOS)
+    img = ImageEnhance.Contrast(img).enhance(float(contrast))
+    img = ImageEnhance.Brightness(img).enhance(float(brightness))
+
+    ramp = RAMPS.get(ramp_name, RAMPS["classic"])
+    n = len(ramp)
+    px = list(img.getdata())
+
+    text_lines, html_lines = [], []
+    for y in range(rows):
+        chars, runs, cur, buf = [], [], None, ""
+        for x in range(cols):
+            r, g, b = px[y * cols + x]
+            lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            t = 1.0 - lum if invert else lum
+            ch = ramp[min(n - 1, int(t * n))]
+            chars.append(ch)
+            if not color:
+                continue
+            col = None
+            if ch != " ":
+                m = max(r, g, b, 1)
+                f = min(2.4, 200.0 / m)
+                r2, g2, b2 = (min(255, int(v * f)) for v in (r, g, b))
+                col = "#%02x%02x%02x" % ((r2 >> 4) * 17, (g2 >> 4) * 17, (b2 >> 4) * 17)
+            if col != cur:
+                if buf:
+                    runs.append((cur, buf))
+                cur, buf = col, ""
+            buf += html.escape(ch)
+        line = "".join(chars)
+        text_lines.append(line.rstrip())
+        if color:
+            if buf:
+                runs.append((cur, buf))
+            html_lines.append("".join(
+                t if c is None else '<span style="color:%s">%s</span>' % (c, t) for c, t in runs))
+        else:
+            html_lines.append(html.escape(line))
+
+    return json.dumps({
+        "text": "\n".join(text_lines),
+        "html": "\n".join(html_lines),
+        "cols": cols, "rows": rows, "color": bool(color),
+    })
+</script>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var drop = $("drop"), fileIn = $("file"), thumb = $("thumb");
+  var out = $("out"), empty = $("empty"), wrap = $("out-wrap"), statusEl = $("status");
+  var btnCopy = $("copy"), btnTxt = $("dl-txt"), btnHtml = $("dl-html");
+  var sliders = ["cols", "contrast", "brightness"];
+  var pyConvert = null, imageBytes = null, last = null, timer = null;
+
+  function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ""; }
+
+  (async function init() {
+    try {
+      var py = await loadPyodide();
+      await py.loadPackage("pillow");
+      py.runPython($("py-code").textContent);
+      pyConvert = py.globals.get("convert");
+      setStatus("ready", "ok");
+      if (imageBytes) render();
+    } catch (e) {
+      console.error(e);
+      setStatus("can't load: " + e.message, "err");
+    }
+  })();
+
+  // ---- File Handling ----
+  function handleFile(file) {
+    if (!file || !file.type.startsWith("image/")) { setStatus("Please drop an image file.", "err"); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      imageBytes = new Uint8Array(reader.result);
+      thumb.src = URL.createObjectURL(file);
+      thumb.style.display = "block";
+      if (pyConvert) render(); else setStatus("loading…");
+    };
+    reader.readAsArrayBuffer(file);
+  }
+  drop.addEventListener("click", function () { fileIn.click(); });
+  drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileIn.click(); } });
+  fileIn.addEventListener("change", function () { handleFile(fileIn.files[0]); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) { handleFile(e.dataTransfer.files[0]); });
+
+  // ---- Conversion ----
+  function render() {
+    if (!pyConvert || !imageBytes) return;
+    try {
+      var res = JSON.parse(pyConvert(
+        imageBytes,
+        +$("cols").value, +$("contrast").value, +$("brightness").value,
+        $("invert").checked, $("ramp").value, $("color").checked
+      ));
+      last = res;
+      if (res.color) out.innerHTML = res.html; else out.textContent = res.text;
+      out.style.color = "";
+      empty.hidden = true; out.hidden = false;
+      fit(res.cols);
+      btnCopy.disabled = btnTxt.disabled = btnHtml.disabled = false;
+      setStatus(res.cols + " × " + res.rows + " characters", "ok");
+    } catch (e) {
+      console.error(e);
+      setStatus("conversion failed: " + e.message, "err");
+    }
+  }
+  function fit(cols) {
+    var avail = wrap.clientWidth - 26;
+    var fs = Math.max(3, Math.min(14, avail / (cols * 0.6)));
+    out.style.fontSize = fs + "px";
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(render, 150); }
+
+  sliders.forEach(function (id) {
+    $(id).addEventListener("input", function () {
+      $("v-" + id).textContent = (+$(id).value).toFixed(id === "cols" ? 0 : 1);
+      schedule();
+    });
+  });
+  ["ramp", "color", "invert"].forEach(function (id) { $(id).addEventListener("change", render); });
+  window.addEventListener("resize", function () { if (last) fit(last.cols); });
+
+  // ---- Download / Copy ----
+  function download(name, mime, content) {
+    var a = document.createElement("a");
+    var url = URL.createObjectURL(new Blob([content], { type: mime }));
+    a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    document.body.removeChild(a); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  btnCopy.addEventListener("click", function () {
+    if (!last) return;
+    navigator.clipboard.writeText(last.text).then(
+      function () { setStatus("Copied ✓", "ok"); },
+      function () { setStatus("Failed to copy. Please select and copy manually.", "err"); }
+    );
+  });
+  btnTxt.addEventListener("click", function () { if (last) download("ascii.txt", "text/plain;charset=utf-8", last.text); });
+  btnHtml.addEventListener("click", function () {
+    if (!last) return;
+    var page = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>ASCII art</title><style>body{margin:0;background:#020805;display:flex;justify-content:center;padding:16px}' +
+      'pre{margin:0;font-family:"Courier New",Courier,monospace;font-weight:bold;line-height:1;white-space:pre;color:#7dff9f;' +
+      'font-size:clamp(3px,' + (100 / (last.cols * 0.6)).toFixed(2) + 'vw,14px)}</style></head><body><pre>' + last.html + '</pre></body></html>';
+    download("ascii.html", "text/html;charset=utf-8", page);
+  });
+})();
+</script>
+</body>
+</html>
